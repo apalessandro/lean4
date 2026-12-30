@@ -130,13 +130,17 @@ private partial def mkInst (classExpr : Expr) (declName : Name) (declVal val : E
       -- For each instance-implicit parameter, synthesize the instance for the target type
       -- and verify it is defeq to the one synthesized for the underlying type.
       -- This behaves as if the user wrote `instance : Cls T := inferInstanceAs (Cls T')`.
+      let clsType ← inferType cls
       let mut xs' := xs.set! i declVal
       for j in [:xs'.size], bi in bis do
         if bi.isInstImplicit then
           let origInst ← instantiateMVars xs[j]!
-          let argTy ← instantiateMVars (← inferType xs[j]!)
-          let targetArgTy := argTy.replace fun e =>
-            if e == val then declVal else none
+          -- Compute the expected type from the already-adjusted arguments rather than by replacing
+          -- `val` in the type of `xs[j]`, so that instance arguments whose types depend on earlier
+          -- instance arguments (e.g. `[AddCommGroup M] [Module R M]`) refer to the target type's
+          -- instances.
+          let targetArgTy ← instantiateMVars
+            (← whnf (← instantiateForall clsType (xs'.extract 0 j))).bindingDomain!
           if let some targetInst ← synthInstance? targetArgTy then
             unless ← isDefEq origInst targetInst do
               throwDeltaDeriveFailure className declName
