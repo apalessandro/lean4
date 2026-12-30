@@ -101,3 +101,37 @@ info: inferInstance : MyHigher MyAlias
 
 -- Verify we can use the instance
 example : (inferInstance : MyHigher MyAlias).prop = trivial := rfl
+
+/-!
+## Dependent instance arguments
+
+When the type of an instance-implicit class parameter depends on an earlier instance-implicit
+parameter (like `[AddCommGroup M] [Module R M]`), its target-type instance must be synthesized
+for the type stated with the already-adjusted earlier instances. Previously the handler kept the
+underlying type's instance, so the derived instance could never be found by instance search.
+-/
+
+class DepA (α : Type) where a : α
+class DepB (α : Type) [DepA α] where b : α
+class DepC (α : Type) [DepA α] [DepB α] : Prop where c : True
+
+instance : DepA Nat := ⟨0⟩
+instance : DepB Nat := ⟨0⟩
+instance : DepC Nat := ⟨trivial⟩
+
+def DepAlias := Nat
+
+deriving instance DepA, DepB, DepC for DepAlias
+
+/--
+info: instDepCDepAlias : @DepC DepAlias instDepADepAlias instDepBDepAlias
+-/
+#guard_msgs in
+set_option pp.explicit true in
+#check @instDepCDepAlias
+
+/--
+info: inferInstance : DepC DepAlias
+-/
+#guard_msgs in
+#check (inferInstance : DepC DepAlias)
